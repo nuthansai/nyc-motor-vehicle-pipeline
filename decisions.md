@@ -95,3 +95,68 @@ One entry per decision. Add the reason where one is marked `_add_`.
 
 - **Decision:** Create a separate static lookup/seed table mapping WMO `weather_code` integers to human-readable descriptions and grouped weather condition categories (e.g., `Clear`, `Fog`, `Rain`, `Snow`).
 - **Why:** Keeps `raw.weather_hourly` raw while providing clean, human-readable weather labels and condition buckets for downstream analytics and QuickSight dashboards.
+
+## 2026-12-01: Invalid coordinates (`0, 0`) converted to `NULL` in staging
+
+- **Decision:** Convert `0` (and out-of-bounds) `latitude` and `longitude` values in `raw_mvc` to `NULL` in `stg_mvc_crashes`, while retaining the crash record.
+- **Why:** Profiling confirmed all out-of-bounds NYC coordinates were `(0, 0)` ("Null Island") representing missing GPS readings. Nulling only the coordinates preserves accurate crash counts and borough/weather joins without skewing spatial metrics.
+
+## 2026-12-01: Keep `zip_code` and `collision_id` as string types (`TEXT`/`VARCHAR`)
+
+- **Decision:** Retain `collision_id` and `zip_code` as cleaned string types in `stg_mvc_crashes` rather than casting to integers.
+- **Why:** Profiling showed `collision_id` values are 32-character hex hashes, and `zip_code` is a categorical identifier that can contain leading zeros or non-numeric entries.
+
+## 2026-12-01: Scope `stg_mvc_crashes` to 20 core columns (vehicle slots `1` and `2` only)
+
+- **Decision:** Include 20 core columns in `stg_mvc_crashes`—retaining `vehicle_type_code` and `contributing_factor_vehicle` for slots `1` and `2` while dropping slots `3`–`5`, raw street columns, and unused metadata.
+- **Why:** Slots `1` and `2` capture the primary and secondary vehicles involved in collisions without carrying sparse long-tail columns (`3`–`5`) or unnecessary text fields downstream.
+
+## 2026-12-01: Embed measurement units in `stg_weather_hourly` column names
+
+- **Decision:** Rename weather metric columns in `stg_weather_hourly` to include their units directly (`temperature_2m_c`, `precipitation_mm`, `rain_mm`, `snowfall_cm`, `wind_gusts_10m_kmh`) and drop the redundant `hourly_units` columns and `utc_offset_seconds`.
+- **Why:** Avoids repeating static unit strings across thousands of rows or creating an unnecessary units lookup join, while keeping metrics self-documenting for downstream analytics and QuickSight.
+
+## 2026-12-01: Retain `ingested_at` through `stg` and drop in `int`/`mart`
+
+- **Decision:** Carry the source `ingested_at` timestamp from `raw` into `stg` unchanged, then exclude it from `int` and `mart` models.
+- **Why:** Preserves extraction lineage and freshness auditing at the staging layer while keeping downstream analytical and BI tables free of internal pipeline metadata.
+
+## 2026-12-02: Combine `crash_date` and `crash_time` into `crash_timestamp` in `stg_mvc_crashes`
+
+- **Decision:** Combine `crash_date` and `crash_time` into a single `crash_timestamp` column (`America/New_York` local time) in `stg_mvc_crashes`, while optionally retaining `crash_date` as a separate `DATE` column.
+- **Why:** Isolates date/time parsing in staging and prepares a clean timestamp for hourly truncation and weather joins in `int`.
+
+## 2026-12-02: Rename `hourly_time` to `hourly_time_utc` in `stg_weather_hourly`
+
+- **Decision:** Rename `hourly_time` to `hourly_time_utc` (typed as UTC) in `stg_weather_hourly`, keeping all weather metric `NULL`s intact without `COALESCE`.
+- **Why:** Makes both the hourly granularity and UTC timezone explicit in the column name, while preserving `NULL`s so missing readings are never confused with `0°C` or `0` (clear sky).
+
+## 2026-12-02: Basic string hygiene in `stg`; defer vehicle type mapping to a seed lookup in `int`
+
+- **Decision:** Apply `UPPER(TRIM(REGEXP_REPLACE(..., '\s+', ' ', 'g')))` for whitespace/casing cleanup in `stg_mvc_crashes`, and defer standardization of 20+ inconsistent `vehicle_type_code` variants (e.g., `TRAC`, `TOW-TRUCK`, `TOW TRUCK`) to a `dbt` seed lookup CSV joined in `int`.
+- **Why:** Keeps `stg` aligned with cleaned source values without extra joins, while a seed CSV makes maintaining 20+ domain mappings cleaner and easier to update than long `CASE` blocks.
+
+## 2026-12-02: Scope `stg` dbt tests to `unique` and `not_null` only
+
+- **Decision:** Enforce only `unique` and `not_null` dbt tests on primary keys in `stg` (`collision_id` in `stg_mvc_crashes`; `(borough, hourly_time_utc)` in `stg_weather_hourly`), deferring `relationships` tests to `int` and `mart`.
+- **Why:** Crash and weather timestamps differ in granularity (minute vs. hour) and timezone (`America/New_York` vs. `UTC`) in `stg`, so referential integrity checks belong in `int` after alignment.
+
+## 2026-12-07: Materialize `int_weather_hourly_nyc` as a `view` and `int_crashes_seed_joined` as `ephemeral`
+
+- **Decision:** Materialize `int_weather_hourly_nyc` as a `view` and `int_crashes_seed_joined` as `ephemeral` in `dbt`.
+- **Why:** `int_weather_hourly_nyc` performs lightweight timezone conversion and WMO code lookups, making a `view` zero-storage while still directly queryable for debugging; `int_crashes_seed_joined` is a single-use upstream step cleanly inlined as a CTE.
+
+## 2026-12-07: Deduplicate DST "fall back" hour in `int_weather_hourly_nyc` via `DISTINCT ON`
+
+- **Decision:** Convert naive `hourly_time_utc` to `America/New_York` (`AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York'`) and deduplicate on `(hourly_time_nyc, borough)` using `DISTINCT ON (hourly_time_nyc, borough) ORDER BY hourly_time_nyc, borough, hourly_time_utc`.
+- **Why:** On November 2, 2025 (Daylight Saving Time end), both `05:00 UTC` and `06:00 UTC` map to `2025-11-02 01:00:00` local time, creating 5 duplicate borough rows (`7,320` → `7,315`). Deduplicating to the earliest UTC hour preserves a strict 1-row-per-borough-hour grain and prevents fan-out during joins.
+
+## 2026-12-07: Left-join crashes onto the hourly weather spine with one-to-many expansion
+
+- **Decision:** Use `int_weather_hourly_nyc` as the left table in `int_crashes_weather_joined`, `LEFT JOIN` onto `int_crashes_seed_joined` on `(hourly_time_nyc = crash_hour_nyc AND borough)`, exclude `NULL` boroughs, and add an `is_crash_hour` boolean flag.
+- **Why:** Retaining all 7,315 borough-hours (including zero-crash hours) provides the exact weather-hour denominator needed for crash-rate calculations, while one-to-many expansion preserves row-level crash details (`collision_id`, injuries, contributing factors) for severity and factor analysis.
+
+## 2026-12-07: Type-aware `COALESCE` in `int_crashes_weather_joined` and defer surrogate keys to `mart`
+
+- **Decision:** On zero-crash hours created by the `LEFT JOIN`, coalesce injury/fatality counts to `0` and categorical vehicle/factor fields to `'No Crash'`, while leaving identifiers, timestamps, and coordinates (`collision_id`, `crash_timestamp`, `latitude`, `longitude`, `zip_code`) as `NULL`. Defer surrogate key generation and model contracts to the `mart` layer.
+- **Why:** Filling `0` or `'No Crash'` on `collision_id` or coordinates would inflate `COUNT(DISTINCT collision_id)` and skew spatial maps, whereas keeping surrogate keys and strict contracts in `mart` cleanly separates transformation logic from final dimensional modeling.

@@ -14,3 +14,7 @@ pyvenv.cfg
 data/
 notes.txt
 *Zone.Identifier*.zip
+*.csv
+.user.yml
+profiles.yml
+logs/

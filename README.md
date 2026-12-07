@@ -1,91 +1,110 @@
 # NYC Motor Vehicle Collisions + Weather Pipeline
 
-A data engineering pipeline that joins NYC Motor Vehicle Collisions (NYC Open Data / Socrata) with Open-Meteo historical hourly weather data to analyze crash frequency, severity, and weather conditions across all five NYC boroughs.
+A data engineering pipeline that ingests NYC Motor Vehicle Collisions (NYC Open Data / Socrata) and Open-Meteo historical hourly weather data into a 4-layer data warehouse (`raw` → `stg` → `int` → `mart`) to analyze how weather conditions, precipitation intensity, weather transitions, and near-freezing temperatures affect crash risk, severity, and contributing factors across all five NYC boroughs.
 
-**Status:** Phase 1 complete — Local raw ingestion into PostgreSQL (`raw.mvc_crashes` and `raw.weather_hourly`) via Docker Compose is implemented and verified. Next: `stg` → `int` → `mart` SQL and `dbt` transformations.
+**Status:** Phase 2 complete — Local PostgreSQL ingestion (`raw`) and `dbt` staging (`stg`) + intermediate (`int`) models, seed lookups, and data tests are implemented and verified. Next: `mart` dimensional modeling (`dim`/`fact`) and AWS cloud migration.
 
-## Data Sources
+## Contents
 
-| Source | What It Provides | Notes |
-| :--- | :--- | :--- |
-| **NYC Open Data (Socrata):** Motor Vehicle Collisions – Crashes | Police-reported crash events (one row per crash) | Dataset ID: `h9gi-nx95` (verified) |
-| **Open-Meteo:** Historical Weather API (`/v1/archive`) | Hourly reanalysis weather per borough | Variables: `temperature_2m`, `precipitation`, `rain`, `snowfall`, `wind_gusts_10m`, `weather_code` |
+- [Overview & Architecture](#overview--architecture)
+- [Key Features & Tech Stack](#key-features--tech-stack)
+- [Repository Structure](#repository-structure)
+- [Setup & Execution](#setup--execution)
+- [Warehouse Layers & Data Modeling](#warehouse-layers--data-modeling)
+- [Data Quality, Analytics & Roadmap](#data-quality-analytics--roadmap)
 
-## Local Setup & Running the Pipeline
+---
 
-1. **Configure environment variables:**
-   Create a `.env` file at the project root with your PostgreSQL and pgAdmin credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DB_HOST`, `DB_PORT`, `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD`) and optional `NYC_OPEN_DATA_APP_TOKEN`.
-2. **Start PostgreSQL & pgAdmin:**
+## Overview & Architecture
+
+This ELT pipeline integrates NYC collision records with 5-borough historical weather observations (`MANHATTAN`, `BROOKLYN`, `QUEENS`, `BRONX`, `STATEN ISLAND`) across a 4-layer architecture (`raw` → `stg` → `int` → `mart`).
+
+- **Phase 1 (Local Prototype):** 2-month window (`2025-10-01` to `2025-11-30`) extracted via Python into Dockerized PostgreSQL (`raw`) and transformed using `dbt`.
+- **Phase 2 (Cloud Production):** Planned 1-year window (`2025-09-01` to `2026-08-31`) using Terraform, Kestra, `dlt`, Amazon S3, Amazon Athena, and Amazon QuickSight.
+
+```text
+NYC Open Data / Open-Meteo ──> PostgreSQL (`raw`) ──> dbt Views (`stg`) ──> dbt Intermediate (`int`) ──> dbt Mart (`mart`) ──> QuickSight
+```
+
+---
+
+## Key Features & Tech Stack
+
+- **5-Borough & DST Handling:** Captures localized borough weather microclimates and safely deduplicates the Daylight Saving Time fall-back hour (`2025-11-02`) from `7,320` to `7,315` unique borough-hours.
+- **Rate-Ready Joined Spine:** Uses `int_weather_hourly_nyc` as the left table in a `LEFT JOIN` to preserve zero-crash hours as accurate denominators for crash-rate metrics.
+- **Seed-Driven Standardization:** Standardizes raw vehicle codes and WMO weather integers via version-controlled CSV seeds.
+- **Tech Stack:**
+  - **Local Prototype:** Python (`uv`, `pandas`, `SQLAlchemy`, `psycopg`), Docker Compose (PostgreSQL 18, pgAdmin), `dbt-core` (`dbt-utils`).
+  - **Cloud Production (Planned):** Terraform, Kestra, `dlt`, AWS S3 + Athena, Amazon QuickSight.
+
+---
+
+## Repository Structure
+
+```text
+nyc-motor-vehicle-pipeline/
+├── docker-compose.yaml                   # PostgreSQL & pgAdmin local setup
+├── pyproject.toml                        # Python project dependencies (uv)
+├── uv.lock                               # Locked dependency versions
+├── decisions.md                          # Architecture & modeling decision log
+├── dashboard-questions.txt               # Target analytical & BI questions
+├── sql/
+│   └── create_tables.sql                 # Initial raw schema & table DDL
+├── src/
+│   └── nyc_motor_vehicle_pipeline/       # Python extractors & flatteners (MVC & Open-Meteo)
+└── dbt/
+    └── nyc_motor_vehicle_pipeline/       # dbt project, seeds, staging & intermediate models
+        ├── models/
+        │   ├── staging/                  # Source-cleaned views (stg_*)
+        │   └── intermediate/             # Timezone-aligned, deduplicated & joined models (int_*)
+        ├── seeds/                        # Static lookup CSVs (vehicle types, WMO weather codes)
+        ├── dbt_project.yml
+        └── packages.yml
+```
+
+---
+
+## Setup & Execution
+
+1. **Configure Environment:**
+   Create a `.env` file at the project root with your PostgreSQL credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DB_HOST`, `DB_PORT`, `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD`) and an optional `NYC_OPEN_DATA_APP_TOKEN`.
+
+2. **Start Services & Ingest Raw Data:**
    ```bash
    docker compose up -d
-   ```
-   *(Automatically initializes the `raw` schema and tables from `sql/create_tables.sql` on first startup).*
-3. **Install dependencies & run the local load:**
-   ```bash
    uv sync
    uv run python -m nyc_motor_vehicle_pipeline
    ```
 
+3. **Run dbt Seeds, Models & Tests:**
+   ```bash
+   cd dbt/nyc_motor_vehicle_pipeline
+   uv run dbt deps && uv run dbt seed && uv run dbt build
+   ```
+   *(Requires a local `profiles.yml` configured for your PostgreSQL instance.)*
 
-### About the Collisions Data
+---
 
-- **Grain:** One row per reported crash event (`collision_id`).
-- **Coverage:** Police-reported collisions only. An MV-104AN report is required only when someone is injured or killed, or when property damage is at least $1,000.
-- **Preliminary data:** Rows are preliminary and may be amended months later.
-- **Timezone:** Source timestamps (`crash_date`, `crash_time`) are in New York local time (`America/New_York`) and remain in `America/New_York` at staging.
+## Warehouse Layers & Data Modeling
 
-## Scope
+- **`raw` Layer:** Ingests source-aligned tables (`raw.mvc_crashes` keyed on `collision_id`; `raw.weather_hourly` keyed on `(borough, time_utc)` with `_ingested_at` audit timestamps).
+- **`stg` Layer:** Standardizes crash timestamps to `America/New_York` and weather timestamps to `UTC`, embeds measurement units in column names, and converts invalid `(0, 0)` coordinates to `NULL`.
+- **`int` Layer:**
+  - `int_crashes_seed_joined` (`ephemeral`): Enriches crashes with standardized vehicle types and categories.
+  - `int_weather_hourly_nyc` (`view`): Converts naive `UTC` timestamps to `America/New_York`, maps WMO weather codes, and deduplicates the November 2 DST fall-back hour (`7,320` → `7,315` rows).
+  - `int_crashes_weather_joined`: Left-joins crashes onto the hourly weather spine with one-to-many expansion, `is_crash_hour` flagging, and type-aware `COALESCE` defaults.
+- **`mart` Layer (Planned):** Dimensional and fact models (`dim_*`, `fct_*`) with surrogate keys and enforced model contracts.
 
-- **In scope:** Collisions + hourly weather across all 5 NYC boroughs (`MANHATTAN`, `BROOKLYN`, `QUEENS`, `BRONX`, `STATEN ISLAND`).
-- **Out of scope (for now):** Traffic volume, road infrastructure, potholes.
+---
 
-## Data Refresh Approach
+## Data Quality, Analytics & Roadmap
 
-- Collision records are loaded as a **snapshot** as of a recorded pull date; late amendments are not retroactively tracked.
-- Because amendments typically occur months to a year later, no rolling lookback window is used.
-- Both the pull date and Socrata's `count(*)` on that date are logged for reconciliation.
-
-## Stack & Warehouse Layers
-
-- **Local prototype:** Python (`uv`, `pandas`, `SQLAlchemy`, `psycopg`), Docker Compose (PostgreSQL 18 + pgAdmin), plain SQL transformations, and `dbt`.
-- **Main pipeline:** Terraform, Kestra, `dlt`, `dbt`, AWS (S3 + Athena), and Amazon QuickSight.
-- **Warehouse layers:** `raw` → `stg` → `int` → `mart`
-
-## Engineering Rules
-
-- **Source verification:** Pulling the same date window twice must yield identical results, and ingested row counts must match Socrata's `count(*)`.
-- **Timezone & DST handling:** Source timezones are preserved in `raw` and `stg` (`America/New_York` for crashes, `UTC` for weather); weather timestamps are converted to `America/New_York` in `int` before joining, with DST transition days explicitly tested.
-- **Idempotency:** Re-running any date window in the production pipeline must produce identical, deduplicated results.
-
-## Current Progress
-
-- [x] **API exploration & validation:** Confirmed schemas, pagination, keys, and borough coordinate order (`h9gi-nx95` and Open-Meteo `/v1/archive`).
-- [x] **Local database setup:** Configured PostgreSQL and pgAdmin via `docker-compose.yaml` with automated `raw` schema/table initialization (`sql/create_tables.sql`).
-- [x] **Extraction & flattening:** Built modular Python extractors and flatteners (`mvc` and `open_meteo` packages).
-- [x] **Raw ingestion:** Loaded local prototype window (`2025-10-01` to `2025-11-30`) into `raw.mvc_crashes` and `raw.weather_hourly` (7,320 borough-hour rows).
-- [ ] **Transformations (`stg` → `int` → `mart`):** Build SQL and `dbt` models to clean, timezone-align, join, and aggregate crash and weather data.
-- [ ] **Cloud & orchestration:** Migrate ingestion and transformations to Terraform, Kestra, `dlt`, AWS S3 + Athena, and QuickSight (`2025-09-01` to `2026-08-31`).
-
-## Decisions Summary
-
-All items below are finalized (see `decisions.md` for full context and rationale):
-
-- [x] **Scope:** Collisions + weather only
-- [x] **Architecture:** 4 layers (`raw`, `stg`, `int`, `mart`)
-- [x] **Analytics:** Season-wise and month-wise dashboard questions finalized (`dashboard-questions.txt`)
-- [x] **Date ranges:** Main pipeline: `2025-09-01` to `2026-08-31` (1 year); Local prototype: `2025-10-01` to `2025-11-30` (2 months)
-- [x] **Weather granularity:** Hourly, 5 borough coordinates
-- [x] **Storage & query layer:** Amazon S3 + Amazon Athena
-- [x] **BI & visualization:** Amazon QuickSight
-- [x] **Orchestration & cadence:** Kestra monthly runs (incremental, latest completed month)
-- [x] **Timezone strategy:** Crashes in `America/New_York` at staging; weather in `UTC` at staging and converted to `America/New_York` downstream
-
-## Source Findings
-
-| Attribute | Socrata (NYC MVC) | Open-Meteo (`/v1/archive`) |
-| :--- | :--- | :--- |
-| **Natural / Unique Key** | `collision_id` (per data dictionary) | `(borough, hourly_time)` |
-| **Update Timestamp Field** | Not documented (Socrata system `:updated_at` excluded) | N/A (reanalysis archive) |
-| **Lookback Window** | None (snapshot approach) | None (5-day reanalysis lag from present) |
-| **Source Timezone** | `America/New_York` (local time) | `UTC` (`GMT` default) |
-| **Rate Limits & Terms** | Unthrottled with an App Token unless abusive; without a token, IP-based throttling applies. | 10,000 API calls/day (non-commercial free tier) |
+- **Testing:** Enforces `unique`, `not_null`, `accepted_values` (5 NYC boroughs), and composite uniqueness checks (`dbt_utils.unique_combination_of_columns`) via `dbt test`.
+- **Analytical Scope:** Supports dashboards analyzing crash rates by weather condition and hour of day, precipitation intensity bands, weather transitions, near-freezing (`0°C`) risk, contributing factors, severity, victim breakdown, and borough-level differences.
+- **Current Progress:**
+  - [x] API exploration, schema validation, and local PostgreSQL setup
+  - [x] Python extraction, flattening, and `raw` ingestion (`2025-10-01` to `2025-11-30`)
+  - [x] `dbt` staging (`stg`) and intermediate (`int`) models, seeds, and data tests
+  - [ ] `dbt` mart layer (`dim_*` and `fct_*` tables with surrogate keys and contracts)
+  - [ ] Cloud migration to Terraform, Kestra, `dlt`, AWS S3 + Athena, and QuickSight (`2025-09-01` to `2026-08-31`)
+- **Data Sources:** [NYC Open Data – Motor Vehicle Collisions (`h9gi-nx95`)](https://cityofnewyork.us) and [Open-Meteo Historical Weather API](https://open-meteo.com).

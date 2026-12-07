@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+    - name: raw
+      tables:
+        - name: mvc
+          identifier: raw_mvc
+        - name: weather_hourly
+          identifier: raw_weather

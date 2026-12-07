@@ -1,0 +1,81 @@
+models:
+    - name: stg_mvc_crashes
+      columns:
+        - name: borough
+          data_tests:
+            - accepted_values:
+                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND', 'UNKNOWN']
+
+        - name: collision_id
+          data_tests:
+            - not_null
+            - unique
+        
+        - name: crash_timestamp
+          data_tests:
+            - not_null
+        
+        - name: ingested_at
+          data_tests:
+            - not_null
+
+
+    - name: stg_weather_hourly
+      columns:
+        - name: borough
+          data_tests:
+            - not_null
+            - accepted_values:
+                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
+
+        - name: hourly_time_utc
+          data_tests:
+            - not_null
+
+        - name: ingested_at
+          data_tests:
+            - not_null
+    
+    - name: int_crashes_seed_joined
+      columns:
+        - name: borough
+          data_tests:
+            - not_null
+            - accepted_values:
+                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND', 'UNKNOWN']
+
+        - name: collision_id
+          data_tests:
+            - not_null
+            - unique
+        
+    - name: int_weather_hourly_nyc
+      data_tests:
+        - dbt_utils.unique_combination_of_columns:
+            combination_of_columns:
+              - hourly_time_nyc
+              - borough
+      columns:
+        - name: borough
+          data_tests:
+            - not_null
+            - accepted_values:
+                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
+
+        - name: hourly_time_nyc
+          data_tests:
+            - not_null
+    
+    - name: int_crashes_weather_joined
+      columns:
+        - name: borough
+          data_tests:
+            - not_null
+        
+        - name: hourly_time_nyc
+          data_tests:
+            - not_null
+
+        - name: is_crash_hour
+          data_tests:
+            - not_null

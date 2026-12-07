@@ -1,0 +1,14 @@
+models:
+    - name: vehicle_type_mapping
+      columns:
+        - name: raw_vehicle_type
+          data_tests:
+            - not_null
+            - unique
+
+    - name: wmo_weather_codes
+      columns:
+        - name: weather_code
+          data_tests:
+            - not_null
+            - unique
