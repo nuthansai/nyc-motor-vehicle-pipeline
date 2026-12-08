@@ -2,7 +2,7 @@
 
 A data engineering pipeline that ingests NYC Motor Vehicle Collisions (NYC Open Data / Socrata) and Open-Meteo historical hourly weather data into a 4-layer data warehouse (`raw` → `stg` → `int` → `mart`) to analyze how weather conditions, precipitation intensity, weather transitions, and near-freezing temperatures affect crash risk, severity, and contributing factors across all five NYC boroughs.
 
-**Status:** Phase 2 complete — Local PostgreSQL ingestion (`raw`) and `dbt` staging (`stg`) + intermediate (`int`) models, seed lookups, and data tests are implemented and verified. Next: `mart` dimensional modeling (`dim`/`fact`) and AWS cloud migration.
+**Status:** Phase 2 complete — Local PostgreSQL ingestion (`raw`), `dbt` transformations (`stg` → `int` → `mart`), enforced contracts, data tests, and analytical SQL queries are implemented and verified. Next: AWS cloud migration (`dlt`, Kestra, Terraform, S3 + Athena, QuickSight).
 
 ## Contents
 
@@ -94,6 +94,8 @@ nyc-motor-vehicle-pipeline/
   - `int_weather_hourly_nyc` (`view`): Converts naive `UTC` timestamps to `America/New_York`, maps WMO weather codes, and deduplicates the November 2 DST fall-back hour (`7,320` → `7,315` rows).
   - `int_crashes_weather_joined`: Left-joins crashes onto the hourly weather spine with one-to-many expansion, `is_crash_hour` flagging, and type-aware `COALESCE` defaults.
 - **`mart` Layer (Planned):** Dimensional and fact models (`dim_*`, `fct_*`) with surrogate keys and enforced model contracts.
+- **`mart` Layer:** 4-table star schema (`dim_timestamp`, `dim_weather_hour`, `dim_crashes`, `fct_crashes_weather`) with MD5 surrogate keys, derived weather/temperature/transition buckets, enforced model contracts, and referential integrity tests.
+
 
 ---
 
@@ -105,6 +107,6 @@ nyc-motor-vehicle-pipeline/
   - [x] API exploration, schema validation, and local PostgreSQL setup
   - [x] Python extraction, flattening, and `raw` ingestion (`2025-10-01` to `2025-11-30`)
   - [x] `dbt` staging (`stg`) and intermediate (`int`) models, seeds, and data tests
-  - [ ] `dbt` mart layer (`dim_*` and `fct_*` tables with surrogate keys and contracts)
+  - [x] `dbt` mart layer (`dim_*` and `fct_*` tables with surrogate keys, contracts, and analytical queries)
   - [ ] Cloud migration to Terraform, Kestra, `dlt`, AWS S3 + Athena, and QuickSight (`2025-09-01` to `2026-08-31`)
 - **Data Sources:** [NYC Open Data – Motor Vehicle Collisions (`h9gi-nx95`)](https://cityofnewyork.us) and [Open-Meteo Historical Weather API](https://open-meteo.com).

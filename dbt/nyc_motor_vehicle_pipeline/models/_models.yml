@@ -79,3 +79,170 @@ models:
         - name: is_crash_hour
           data_tests:
             - not_null
+    
+    
+
+
+    - name: dim_timestamp
+      config:
+        contract:
+          enforced: true
+      columns:
+        - name: timestamp_sk
+          data_type: text
+          constraints:
+            - type: primary_key
+          data_tests:
+            - not_null
+            - unique
+        - name: hourly_time_nyc
+          data_type: timestamp
+          data_tests:
+            - not_null
+            - unique
+        - name: month
+          data_type: decimal
+        - name: hour_of_day
+          data_type: decimal
+        - name: day_of_week
+          data_type: decimal
+        - name: is_weekend
+          data_type: boolean
+        - name: month_name
+          data_type: text
+
+    - name: dim_weather_hour
+      config:
+        contract:
+          enforced: true
+      columns:
+        - name: weather_hour_sk
+          data_type: text
+          constraints:
+            - type: primary_key
+          data_tests:
+            - not_null
+            - unique
+        - name: borough
+          data_type: text
+          data_tests:
+            - not_null
+            - accepted_values:
+                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
+        - name: hourly_temperature_2m_c
+          data_type: double precision
+        - name: hourly_precipitation_mm
+          data_type: double precision
+        - name: hourly_snowfall_cm
+          data_type: double precision
+        - name: hourly_rain_mm
+          data_type: double precision
+        - name: hourly_wind_gusts_10m_kmh
+          data_type: double precision
+        - name: hourly_weather_code
+          data_type: integer
+        - name: weather_description
+          data_type: text
+        - name: precipitation_category
+          data_type: text
+        - name: precipitation_label
+          data_type: text
+        - name: temperature_category
+          data_type: text
+        - name: weather_condition
+          data_type: text
+
+    - name: dim_crashes
+      config:
+        contract:
+          enforced: true
+      columns:
+        - name: crash_sk
+          data_type: text
+          constraints:
+            - type: primary_key
+          data_tests:
+            - not_null
+            - unique
+        - name: collision_id
+          data_type: text
+        - name: contributing_factor_vehicle_1
+          data_type: text
+        - name: contributing_factor_vehicle_2
+          data_type: text
+        - name: crash_timestamp
+          data_type: timestamp
+        - name: vehicle_type_1
+          data_type: text
+        - name: vehicle_type_2
+          data_type: text
+        - name: vehicle_category_1
+          data_type: text
+        - name: vehicle_category_2
+          data_type: text
+        - name: latitude
+          data_type: double precision
+        - name: longitude
+          data_type: double precision
+        - name: zip_code
+          data_type: text
+
+    - name: fct_crashes_weather
+      config:
+        contract:
+          enforced: true
+      columns:
+        - name: crash_sk
+          data_type: text
+          constraints:
+            - type: foreign_key
+              to: ref('dim_crashes')
+              to_columns: [crash_sk]
+          data_tests:
+            - not_null
+            - relationships:
+                to: ref('dim_crashes')
+                field: crash_sk
+                severity: warn
+        - name: weather_hour_sk
+          data_type: text
+          constraints:
+            - type: foreign_key
+              to: ref('dim_weather_hour')
+              to_columns: [weather_hour_sk]
+          data_tests:
+            - not_null
+            - relationships:
+                to: ref('dim_weather_hour')
+                field: weather_hour_sk
+                severity: warn
+        - name: timestamp_sk
+          data_type: text
+          constraints:
+            - type: foreign_key
+              to: ref('dim_timestamp')
+              to_columns: [timestamp_sk]
+          data_tests:
+            - not_null
+            - relationships:
+                to: ref('dim_timestamp')
+                field: timestamp_sk
+                severity: warn
+        - name: is_crash_hour
+          data_type: boolean
+        - name: number_of_cyclist_injured
+          data_type: integer
+        - name: number_of_cyclist_killed
+          data_type: integer
+        - name: number_of_motorist_injured
+          data_type: integer
+        - name: number_of_motorist_killed
+          data_type: integer
+        - name: number_of_pedestrians_injured
+          data_type: integer
+        - name: number_of_pedestrians_killed
+          data_type: integer
+        - name: number_of_persons_injured
+          data_type: integer
+        - name: number_of_persons_killed
+          data_type: integer

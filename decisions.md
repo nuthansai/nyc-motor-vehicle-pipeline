@@ -160,3 +160,8 @@ One entry per decision. Add the reason where one is marked `_add_`.
 
 - **Decision:** On zero-crash hours created by the `LEFT JOIN`, coalesce injury/fatality counts to `0` and categorical vehicle/factor fields to `'No Crash'`, while leaving identifiers, timestamps, and coordinates (`collision_id`, `crash_timestamp`, `latitude`, `longitude`, `zip_code`) as `NULL`. Defer surrogate key generation and model contracts to the `mart` layer.
 - **Why:** Filling `0` or `'No Crash'` on `collision_id` or coordinates would inflate `COUNT(DISTINCT collision_id)` and skew spatial maps, whereas keeping surrogate keys and strict contracts in `mart` cleanly separates transformation logic from final dimensional modeling.
+
+## 2026-12-08: Build 4-table star schema in `mart` with enforced dbt contracts
+
+- **Decision:** Model the `mart` layer as a 4-table star schema (`dim_timestamp`, `dim_weather_hour`, `dim_crashes`, `fct_crashes_weather`) filtered to `hourly_time_nyc >= '2025-10-01 00:00:00'`, using MD5 surrogate keys (`dbt_utils.generate_surrogate_key`) and `contract: enforced: true` with `primary_key`/`foreign_key` constraints in `schema.yml`.
+- **Why:** Pre-computing derived weather buckets (`precipitation_category`, `precipitation_label` via 2-hour `LAG()`, `temperature_category` around `0°C`, and grouped `weather_condition`) alongside a single `'No Crash'` placeholder row in `dim_crashes` keeps `fct_crashes_weather` lean, preserves zero-crash hours as accurate rate denominators, and guarantees schema stability for QuickSight.

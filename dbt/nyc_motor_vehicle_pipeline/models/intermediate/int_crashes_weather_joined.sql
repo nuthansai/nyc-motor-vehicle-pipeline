@@ -13,8 +13,8 @@ weather AS (
 SELECT
     w.*,
     c.collision_id,
-    COALESCE(c.contributing_factor_vehicle_1, 'No Crash')                     AS contributing_factor_vehicle_1,
-    COALESCE(c.contributing_factor_vehicle_2, 'No Crash')                     AS contributing_factor_vehicle_2,
+    COALESCE(c.contributing_factor_vehicle_1, 'NO CRASH')                     AS contributing_factor_vehicle_1,
+    COALESCE(c.contributing_factor_vehicle_2, 'NO CRASH')                     AS contributing_factor_vehicle_2,
     c.crash_timestamp,
     c.crash_hour_nyc,
     c.latitude,
@@ -28,10 +28,10 @@ SELECT
     COALESCE(c.number_of_persons_injured, 0)                                  AS number_of_persons_injured,
     COALESCE(c.number_of_persons_killed, 0)                                   AS number_of_persons_killed,
     c.zip_code,
-    COALESCE(c.vehicle_type_1, 'No Crash')                                    AS vehicle_type_1,
-    COALESCE(c.vehicle_type_2, 'No Crash')                                    AS vehicle_type_2,
-    COALESCE(c.vehicle_category_1, 'No Crash')                                AS vehicle_category_1,
-    COALESCE(c.vehicle_category_2, 'No Crash')                                AS vehicle_category_2,
+    COALESCE(c.vehicle_type_1, 'NO CRASH')                                    AS vehicle_type_1,
+    COALESCE(c.vehicle_type_2, 'NO CRASH')                                    AS vehicle_type_2,
+    COALESCE(c.vehicle_category_1, 'NO CRASH')                                AS vehicle_category_1,
+    COALESCE(c.vehicle_category_2, 'NO CRASH')                                AS vehicle_category_2,
     CASE
         WHEN c.collision_id IS NOT NULL THEN true
         ELSE false
