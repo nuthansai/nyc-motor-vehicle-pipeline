@@ -1,248 +1,311 @@
 models:
-    - name: stg_mvc_crashes
-      columns:
-        - name: borough
-          data_tests:
-            - accepted_values:
-                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND', 'UNKNOWN']
+  - name: stg_mvc_crashes
+    description: "Cleaned NYC Motor Vehicle Collisions scoped to 20 core columns (vehicle slots 1 and 2), with local America/New_York crash_timestamp and invalid (0, 0) coordinates converted to NULL."
+    columns:
+      - name: borough
+        description: "Uppercase NYC borough name where the collision occurred."
+        data_tests:
+          - accepted_values:
+              values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND', 'UNKNOWN']
 
-        - name: collision_id
-          data_tests:
-            - not_null
-            - unique
-        
-        - name: crash_timestamp
-          data_tests:
-            - not_null
-        
-        - name: ingested_at
-          data_tests:
-            - not_null
+      - name: collision_id
+        description: "Unique identifier for each motor vehicle collision record."
+        data_tests:
+          - not_null
+          - unique
 
+      - name: crash_timestamp
+        description: "Exact date and minute of the collision in America/New_York local time."
+        data_tests:
+          - not_null
 
-    - name: stg_weather_hourly
-      columns:
-        - name: borough
-          data_tests:
-            - not_null
-            - accepted_values:
-                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
+      - name: ingested_at
+        description: "UTC timestamp indicating when the raw collision record was ingested."
+        data_tests:
+          - not_null
 
-        - name: hourly_time_utc
-          data_tests:
-            - not_null
+  - name: stg_weather_hourly
+    description: "Cleaned Open-Meteo hourly historical weather observations across all 5 NYC boroughs with measurement units embedded in column names and naive UTC timestamps."
+    columns:
+      - name: borough
+        description: "Uppercase NYC borough name corresponding to the queried weather grid coordinate."
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
 
-        - name: ingested_at
-          data_tests:
-            - not_null
-    
-    - name: int_crashes_seed_joined
-      columns:
-        - name: borough
-          data_tests:
-            - not_null
-            - accepted_values:
-                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND', 'UNKNOWN']
+      - name: hourly_time_utc
+        description: "Hourly observation timestamp in naive UTC."
+        data_tests:
+          - not_null
 
-        - name: collision_id
-          data_tests:
-            - not_null
-            - unique
-        
-    - name: int_weather_hourly_nyc
-      data_tests:
-        - dbt_utils.unique_combination_of_columns:
-            combination_of_columns:
-              - hourly_time_nyc
-              - borough
-      columns:
-        - name: borough
-          data_tests:
-            - not_null
-            - accepted_values:
-                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
+      - name: ingested_at
+        description: "UTC timestamp indicating when the raw weather observation was ingested."
+        data_tests:
+          - not_null
 
-        - name: hourly_time_nyc
-          data_tests:
-            - not_null
-    
-    - name: int_crashes_weather_joined
-      columns:
-        - name: borough
-          data_tests:
-            - not_null
-        
-        - name: hourly_time_nyc
-          data_tests:
-            - not_null
+  - name: int_crashes_seed_joined
+    description: "Ephemeral intermediate model joining staged crashes with vehicle_type_mapping seed for vehicle slots 1 and 2, truncating crash_timestamp to crash_hour_nyc."
+    columns:
+      - name: borough
+        description: "Uppercase NYC borough name where the collision occurred."
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND', 'UNKNOWN']
 
-        - name: is_crash_hour
-          data_tests:
-            - not_null
-    
-    
+      - name: collision_id
+        description: "Unique identifier for each motor vehicle collision record."
+        data_tests:
+          - not_null
+          - unique
 
+  - name: int_weather_hourly_nyc
+    description: "Intermediate weather view converting hourly_time_utc to DST-aware America/New_York time, joining WMO weather descriptions, and deduplicating the November 2 DST fall-back hour."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - hourly_time_nyc
+            - borough
+    columns:
+      - name: borough
+        description: "Uppercase NYC borough name."
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
 
-    - name: dim_timestamp
-      config:
-        contract:
-          enforced: true
-      columns:
-        - name: timestamp_sk
-          data_type: text
-          constraints:
-            - type: primary_key
-          data_tests:
-            - not_null
-            - unique
-        - name: hourly_time_nyc
-          data_type: timestamp
-          data_tests:
-            - not_null
-            - unique
-        - name: month
-          data_type: decimal
-        - name: hour_of_day
-          data_type: decimal
-        - name: day_of_week
-          data_type: decimal
-        - name: is_weekend
-          data_type: boolean
-        - name: month_name
-          data_type: text
+      - name: hourly_time_nyc
+        description: "Deduplicated hourly observation timestamp in America/New_York local time."
+        data_tests:
+          - not_null
 
-    - name: dim_weather_hour
-      config:
-        contract:
-          enforced: true
-      columns:
-        - name: weather_hour_sk
-          data_type: text
-          constraints:
-            - type: primary_key
-          data_tests:
-            - not_null
-            - unique
-        - name: borough
-          data_type: text
-          data_tests:
-            - not_null
-            - accepted_values:
-                values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
-        - name: hourly_temperature_2m_c
-          data_type: double precision
-        - name: hourly_precipitation_mm
-          data_type: double precision
-        - name: hourly_snowfall_cm
-          data_type: double precision
-        - name: hourly_rain_mm
-          data_type: double precision
-        - name: hourly_wind_gusts_10m_kmh
-          data_type: double precision
-        - name: hourly_weather_code
-          data_type: integer
-        - name: weather_description
-          data_type: text
-        - name: precipitation_category
-          data_type: text
-        - name: precipitation_label
-          data_type: text
-        - name: temperature_category
-          data_type: text
-        - name: weather_condition
-          data_type: text
+  - name: int_crashes_weather_joined
+    description: "Intermediate spine left-joining crashes onto hourly borough weather with one-to-many expansion, retaining zero-crash hours as exact rate denominators."
+    columns:
+      - name: borough
+        description: "Uppercase NYC borough name."
+        data_tests:
+          - not_null
 
-    - name: dim_crashes
-      config:
-        contract:
-          enforced: true
-      columns:
-        - name: crash_sk
-          data_type: text
-          constraints:
-            - type: primary_key
-          data_tests:
-            - not_null
-            - unique
-        - name: collision_id
-          data_type: text
-        - name: contributing_factor_vehicle_1
-          data_type: text
-        - name: contributing_factor_vehicle_2
-          data_type: text
-        - name: crash_timestamp
-          data_type: timestamp
-        - name: vehicle_type_1
-          data_type: text
-        - name: vehicle_type_2
-          data_type: text
-        - name: vehicle_category_1
-          data_type: text
-        - name: vehicle_category_2
-          data_type: text
-        - name: latitude
-          data_type: double precision
-        - name: longitude
-          data_type: double precision
-        - name: zip_code
-          data_type: text
+      - name: hourly_time_nyc
+        description: "Hourly timestamp in America/New_York local time."
+        data_tests:
+          - not_null
 
-    - name: fct_crashes_weather
-      config:
-        contract:
-          enforced: true
-      columns:
-        - name: crash_sk
-          data_type: text
-          constraints:
-            - type: foreign_key
+      - name: is_crash_hour
+        description: "Boolean flag indicating whether at least one collision occurred during the borough-hour."
+        data_tests:
+          - not_null
+
+  - name: dim_timestamp
+    description: "Calendar and time-of-day dimension at unique hourly_time_nyc grain starting 2025-10-01 00:00:00."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: timestamp_sk
+        description: "MD5 surrogate primary key derived from hourly_time_nyc."
+        data_type: text
+        constraints:
+          - type: primary_key
+        data_tests:
+          - not_null
+          - unique
+      - name: hourly_time_nyc
+        description: "Unique hourly timestamp in America/New_York local time."
+        data_type: timestamp
+        data_tests:
+          - not_null
+          - unique
+      - name: month
+        description: "Numeric month of the year (1–12)."
+        data_type: decimal
+      - name: hour_of_day
+        description: "Hour of the day in 24-hour format (0–23)."
+        data_type: decimal
+      - name: day_of_week
+        description: "Numeric day of the week extracted from hourly_time_nyc."
+        data_type: decimal
+      - name: is_weekend
+        description: "Boolean flag indicating whether the date falls on Saturday or Sunday."
+        data_type: boolean
+      - name: month_name
+        description: "Full English name of the month."
+        data_type: text
+
+  - name: dim_weather_hour
+    description: "Weather condition dimension at (hourly_time_nyc, borough) grain containing raw hourly weather metrics and derived intensity, transition, temperature, and condition buckets."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: weather_hour_sk
+        description: "MD5 surrogate primary key derived from (hourly_time_nyc, borough)."
+        data_type: text
+        constraints:
+          - type: primary_key
+        data_tests:
+          - not_null
+          - unique
+      - name: borough
+        description: "Uppercase NYC borough name."
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['BRONX', 'BROOKLYN', 'MANHATTAN', 'QUEENS', 'STATEN ISLAND']
+      - name: hourly_temperature_2m_c
+        description: "Air temperature at 2 meters above ground in degrees Celsius."
+        data_type: double precision
+      - name: hourly_precipitation_mm
+        description: "Total hourly precipitation (rain, showers, and snow water equivalent) in millimeters."
+        data_type: double precision
+      - name: hourly_snowfall_cm
+        description: "Hourly snowfall depth in centimeters."
+        data_type: double precision
+      - name: hourly_rain_mm
+        description: "Hourly liquid rainfall in millimeters."
+        data_type: double precision
+      - name: hourly_wind_gusts_10m_kmh
+        description: "Maximum hourly wind gusts at 10 meters height in kilometers per hour."
+        data_type: double precision
+      - name: hourly_weather_code
+        description: "WMO weather interpretation code integer."
+        data_type: integer
+      - name: weather_description
+        description: "Detailed WMO weather description mapped from hourly_weather_code."
+        data_type: text
+      - name: precipitation_category
+        description: "Precipitation intensity band: No Precipitation (0 mm), Light (>0–5 mm), Moderate (>5–10 mm), or Heavy (>10 mm)."
+        data_type: text
+      - name: precipitation_label
+        description: "Weather transition phase computed via 2-hour LAG: Dry, Wet - Onset (first 1–2 wet hours), or Wet - Sustained (3rd+ consecutive wet hour)."
+        data_type: text
+      - name: temperature_category
+        description: "Temperature band isolating near-freezing risk: Freezing (<-2°C), Near Freezing (-2°C to <2°C), Cold (2°C to <10°C), Mild (10°C to <20°C), or Hot (>=20°C)."
+        data_type: text
+      - name: weather_condition
+        description: "Grouped high-level weather condition: Dry / Clear, Fog, Rain, Snow, Thunderstorm, or Other."
+        data_type: text
+
+  - name: dim_crashes
+    description: "Collision details dimension at unique collision_id grain, plus 1 single placeholder row where collision_id is NULL for zero-crash hours."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: crash_sk
+        description: "MD5 surrogate primary key derived from collision_id (maps NULL quiet hours to a single shared key)."
+        data_type: text
+        constraints:
+          - type: primary_key
+        data_tests:
+          - not_null
+          - unique
+      - name: collision_id
+        description: "Natural collision identifier from NYC Open Data (NULL on the quiet-hour placeholder row so COUNT(DISTINCT collision_id) excludes non-crash rows)."
+        data_type: text
+      - name: contributing_factor_vehicle_1
+        description: "Officer-recorded contributing factor for vehicle 1 ('No Crash' on quiet hours)."
+        data_type: text
+      - name: contributing_factor_vehicle_2
+        description: "Officer-recorded contributing factor for vehicle 2 ('No Crash' on quiet hours)."
+        data_type: text
+      - name: crash_timestamp
+        description: "Exact date and minute of the collision in America/New_York local time (NULL on quiet hours)."
+        data_type: timestamp
+      - name: vehicle_type_1
+        description: "Standardized vehicle type for vehicle 1 ('No Crash' on quiet hours)."
+        data_type: text
+      - name: vehicle_type_2
+        description: "Standardized vehicle type for vehicle 2 ('No Crash' on quiet hours)."
+        data_type: text
+      - name: vehicle_category_1
+        description: "Broad vehicle category for vehicle 1 ('No Crash' on quiet hours)."
+        data_type: text
+      - name: vehicle_category_2
+        description: "Broad vehicle category for vehicle 2 ('No Crash' on quiet hours)."
+        data_type: text
+      - name: latitude
+        description: "WGS84 latitude of the collision (NULL when missing or on quiet hours)."
+        data_type: double precision
+      - name: longitude
+        description: "WGS84 longitude of the collision (NULL when missing or on quiet hours)."
+        data_type: double precision
+      - name: zip_code
+        description: "NYC postal ZIP code of the collision (NULL when missing or on quiet hours)."
+        data_type: text
+
+  - name: fct_crashes_weather
+    description: "Central fact table at borough-hour-crash grain joining dim_crashes, dim_weather_hour, and dim_timestamp, retaining zero-crash hours for exact rate denominators."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: crash_sk
+        description: "Foreign surrogate key referencing dim_crashes.crash_sk."
+        data_type: text
+        constraints:
+          - type: foreign_key
+            to: ref('dim_crashes')
+            to_columns: [crash_sk]
+        data_tests:
+          - not_null
+          - relationships:
               to: ref('dim_crashes')
-              to_columns: [crash_sk]
-          data_tests:
-            - not_null
-            - relationships:
-                to: ref('dim_crashes')
-                field: crash_sk
-                severity: warn
-        - name: weather_hour_sk
-          data_type: text
-          constraints:
-            - type: foreign_key
+              field: crash_sk
+              severity: warn
+      - name: weather_hour_sk
+        description: "Foreign surrogate key referencing dim_weather_hour.weather_hour_sk."
+        data_type: text
+        constraints:
+          - type: foreign_key
+            to: ref('dim_weather_hour')
+            to_columns: [weather_hour_sk]
+        data_tests:
+          - not_null
+          - relationships:
               to: ref('dim_weather_hour')
-              to_columns: [weather_hour_sk]
-          data_tests:
-            - not_null
-            - relationships:
-                to: ref('dim_weather_hour')
-                field: weather_hour_sk
-                severity: warn
-        - name: timestamp_sk
-          data_type: text
-          constraints:
-            - type: foreign_key
+              field: weather_hour_sk
+              severity: warn
+      - name: timestamp_sk
+        description: "Foreign surrogate key referencing dim_timestamp.timestamp_sk."
+        data_type: text
+        constraints:
+          - type: foreign_key
+            to: ref('dim_timestamp')
+            to_columns: [timestamp_sk]
+        data_tests:
+          - not_null
+          - relationships:
               to: ref('dim_timestamp')
-              to_columns: [timestamp_sk]
-          data_tests:
-            - not_null
-            - relationships:
-                to: ref('dim_timestamp')
-                field: timestamp_sk
-                severity: warn
-        - name: is_crash_hour
-          data_type: boolean
-        - name: number_of_cyclist_injured
-          data_type: integer
-        - name: number_of_cyclist_killed
-          data_type: integer
-        - name: number_of_motorist_injured
-          data_type: integer
-        - name: number_of_motorist_killed
-          data_type: integer
-        - name: number_of_pedestrians_injured
-          data_type: integer
-        - name: number_of_pedestrians_killed
-          data_type: integer
-        - name: number_of_persons_injured
-          data_type: integer
-        - name: number_of_persons_killed
-          data_type: integer
+              field: timestamp_sk
+              severity: warn
+      - name: is_crash_hour
+        description: "Boolean flag indicating whether the row represents an actual collision (true) or a zero-crash borough-hour (false)."
+        data_type: boolean
+      - name: number_of_cyclist_injured
+        description: "Count of cyclists injured in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_cyclist_killed
+        description: "Count of cyclists killed in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_motorist_injured
+        description: "Count of motorists injured in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_motorist_killed
+        description: "Count of motorists killed in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_pedestrians_injured
+        description: "Count of pedestrians injured in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_pedestrians_killed
+        description: "Count of pedestrians killed in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_persons_injured
+        description: "Total count of persons injured in the collision (0 on quiet hours)."
+        data_type: integer
+      - name: number_of_persons_killed
+        description: "Total count of persons killed in the collision (0 on quiet hours)."
+        data_type: integer

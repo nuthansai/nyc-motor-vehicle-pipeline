@@ -43,6 +43,8 @@ def download_mvc():
         elif status_code == 429:
             print("API rate limit reached")
             raise
+        else:
+            raise
 
     except Exception as e:
         print(e)

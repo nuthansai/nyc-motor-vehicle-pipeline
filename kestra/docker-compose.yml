@@ -1,0 +1,63 @@
+volumes:
+  pg-kestra-data:
+    driver: local
+  kestra-server-data:
+    driver: local
+
+services:
+  pg_kestra:
+    image: postgres:16
+    volumes:
+      - pg-kestra-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: kestra
+      POSTGRES_USER: kestra
+      POSTGRES_PASSWORD: k3str4
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+
+  kestra:
+    image: kestra/kestra:v2.0-slim
+    pull_policy: always
+    user: "root"
+    command: server standalone
+    volumes:
+      - kestra-server-data:/app/storage
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/kestra-wd:/tmp/kestra-wd
+    environment:
+      KESTRA_SERVER_BASIC_AUTH_ENABLED: "true"
+      KESTRA_SERVER_BASIC_AUTH_USERNAME: ${KESTRA_USER}
+      KESTRA_SERVER_BASIC_AUTH_PASSWORD: ${KESTRA_PASSWORD}
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://pg_kestra:5432/kestra
+            driverClassName: org.postgresql.Driver
+            username: kestra
+            password: k3str4
+        kestra:
+          repository:
+            type: postgres
+          storage:
+            type: local
+            local:
+              base-path: "/app/storage"
+          queue:
+            type: postgres
+          tutorial-flows:
+            enabled: false
+          tasks:
+            tmp-dir:
+              path: /tmp/kestra-wd/tmp
+          url: http://localhost:8080/
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env_encoded
+    depends_on:
+      pg_kestra:
+        condition: service_healthy

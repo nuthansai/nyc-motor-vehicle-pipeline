@@ -1,0 +1,158 @@
+id: flow_1086917
+namespace: nyc-motor-vehicle-pipeline
+
+description: |
+  Python dlt script to load data to AWS S3
+
+
+variables:
+  mvc_base_api_url: https://data.cityofnewyork.us/api/v3/views/h9gi-nx95/query.json
+  open_meteo_base_api_url: https://archive-api.open-meteo.com/v1/archive
+  start_date: "{{ trigger.date | date('yyyy-MM-dd') }}"
+  end_date: "{{ trigger.date | dateAdd(1, 'MONTHS') | dateAdd(-1, 'DAYS') | date('yyyy-MM-dd') }}"
+
+tasks:
+  - id: dlt_load
+    type: io.kestra.plugin.dlt.Run
+    beforeCommands:
+      - pip install "dlt[s3]" pyarrow --quiet
+    env:
+      DESTINATION__FILESYSTEM__BUCKET_URL: "{{ secret('S3_BUCKET_URL')}}"
+      DESTINATION__FILESYSTEM__CREDENTIALS__AWS_ACCESS_KEY_ID: "{{ secret('AWS_ACCESS_KEY_ID') }}"
+      DESTINATION__FILESYSTEM__CREDENTIALS__AWS_SECRET_ACCESS_KEY: "{{ secret('AWS_SECRET_ACCESS_KEY') }}"
+      MVC_APP_TOKEN: "{{ secret('MVC_APP_TOKEN') }}"
+    script: |
+      import os
+      import dlt
+      from dlt.pipeline.exceptions import PipelineStepFailed
+      from dlt.sources.helpers import requests
+      from datetime import datetime, timezone
+
+
+      def ingested_at(row):
+        row['ingested_at'] = datetime.now(timezone.utc)
+        return row
+
+      def remove_cols_mvc(crash):
+          
+        return {k: v for k, v in crash.items() 
+              if k not in 
+              (':id', ':version', ':created_at', ':updated_at', 'location')}
+
+      def rename_cols_mvc(crash):
+        crash['vehicle_type_code_1'] = crash.pop('vehicle_type_code1', None)
+        crash['vehicle_type_code_2'] = crash.pop('vehicle_type_code2', None)
+        return crash
+
+      int_cols_mvc = [
+          'number_of_persons_injured',
+          'number_of_persons_killed',
+          'number_of_pedestrians_injured',
+          'number_of_pedestrians_killed',
+          'number_of_cyclist_injured',
+          'number_of_cyclist_killed',
+          'number_of_motorist_injured',
+          'number_of_motorist_killed'
+        ]
+
+      double_cols_mvc = [
+          'latitude',
+          'longitude'
+      ]
+
+      columns_mvc = (
+          {c: {"data_type": "bigint"} for c in int_cols_mvc}
+          | {c: {"data_type": "double"} for c in double_cols_mvc}}
+      )
+
+      MVC_APP_TOKEN = os.environ['MVC_APP_TOKEN']
+        
+      @dlt.resource(write_disposition= 'append',
+                    columns= columns_mvc, # type: ignore
+                    primary_key='collision_id'
+                  )
+
+      def mvc():
+        params={
+                "query": "SELECT * WHERE crash_date >= '{{ render(vars.start_date) }}' AND crash_date <= '{{ render(vars.end_date) }}'",
+            }
+
+        headers={
+                "X-App-Token": MVC_APP_TOKEN
+            }
+
+        mvc_response = requests.get("{{ vars.mvc_base_api_url }}", params=params, headers=headers) # type: ignore
+        mvc_response.raise_for_status()
+        
+        yield mvc_response.json()
+
+
+      BOROUGHS = ["MANHATTAN", "BROOKLYN", "QUEENS", "BRONX", "STATEN ISLAND"]
+
+      def borough_weather(location):
+        idx = location.get("location_id", 0)
+        location["borough"] = BOROUGHS[idx]
+        return location
+
+
+      def hourly_weather(location):
+
+        meta = {k: v for k, v in location.items() if k not in ['hourly','location_id']} # removed locatio_id column
+
+        location['hourly']['hourly_temperature_2m'] = location['hourly'].pop('temperature_2m', None)
+        location['hourly']['hourly_time'] = location['hourly'].pop('time', None)
+        location['hourly']['hourly_snow_depth'] = location['hourly'].pop('snow_depth', None)
+        location['hourly']['hourly_dew_point_2m'] = location['hourly'].pop('dew_point_2m', None)
+        location['hourly']['hourly_snowfall'] = location['hourly'].pop('snowfall', None)
+        location['hourly']['hourly_wind_gusts_10m'] = location['hourly'].pop('wind_gusts_10m', None)
+        location['hourly']['hourly_precipitation'] = location['hourly'].pop('precipitation', None)
+        location['hourly']['hourly_weather_code'] = location['hourly'].pop('weather_code', None)
+
+        hourly = location['hourly']
+        keys = list(hourly)
+        for values in zip(*hourly.values()):
+            yield {**meta, **dict(zip(keys, values))}
+
+
+      @dlt.resource(write_disposition= 'append', primary_key=('borough', 'hourly_time'))
+      def weather():
+        params = {
+            "latitude": [40.7831, 40.6782, 40.7282, 40.8448, 40.5795],
+            "longitude": [-73.9712, -73.9442, -73.7949, -73.8648, -74.1502],
+            "start_date": "{{ render(vars.start_date) }}",
+            "end_date": "{{ render(vars.end_date) }}",
+            "hourly": ["temperature_2m", "snow_depth", "dew_point_2m", "snowfall", "precipitation", "wind_gusts_10m", "weather_code"]
+        }
+
+        weather_response = requests.get("{{ vars.open_meteo_base_api_url }}", params=params)
+        weather_response.raise_for_status()
+
+        yield weather_response.json()
+
+
+      @dlt.source
+      def my_api_source():
+        return [mvc, weather]
+
+      pipeline = dlt.pipeline(
+          pipeline_name='mvc_test',
+          destination='filesystem',
+          dataset_name='nyc_traffic_data'
+      )
+
+      source = my_api_source()
+
+      source.mvc.add_map(remove_cols_mvc).add_map(rename_cols_mvc).add_map(ingested_at)
+      source.weather.add_map(borough_weather).add_map(ingested_at).add_yield_map(hourly_weather)
+
+      try:
+        load_info = pipeline.run(source, loader_file_format='parquet')
+        print(load_info)
+      except PipelineStepFailed as step_failed:
+        print(step_failed.step, step_failed.step_info)
+        raise
+
+triggers:
+  - id: schedule
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 0 1 * *"
