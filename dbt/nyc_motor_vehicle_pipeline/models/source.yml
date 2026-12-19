@@ -1,9 +1,10 @@
 version: 2
 
 sources:
-    - name: raw
-      tables:
-        - name: mvc
-          identifier: raw_mvc
-        - name: weather_hourly
-          identifier: raw_weather
+  - name: raw
+    schema: "{{ 'nyc_motor_vehicle_pipeline_db' }}"
+    tables:
+      - name: mvc
+        identifier: "{{ 'mvc' }}"
+      - name: weather
+        identifier: "{{ 'weather' }}"

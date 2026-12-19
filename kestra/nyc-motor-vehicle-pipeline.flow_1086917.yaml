@@ -10,6 +10,7 @@ variables:
   open_meteo_base_api_url: https://archive-api.open-meteo.com/v1/archive
   start_date: "{{ trigger.date | date('yyyy-MM-dd') }}"
   end_date: "{{ trigger.date | dateAdd(1, 'MONTHS') | dateAdd(-1, 'DAYS') | date('yyyy-MM-dd') }}"
+  DBT_LOACAL_PATH: "{{ secret('DBT_LOACAL_PATH') }}"
 
 tasks:
   - id: dlt_load
@@ -20,6 +21,7 @@ tasks:
       DESTINATION__FILESYSTEM__BUCKET_URL: "{{ secret('S3_BUCKET_URL')}}"
       DESTINATION__FILESYSTEM__CREDENTIALS__AWS_ACCESS_KEY_ID: "{{ secret('AWS_ACCESS_KEY_ID') }}"
       DESTINATION__FILESYSTEM__CREDENTIALS__AWS_SECRET_ACCESS_KEY: "{{ secret('AWS_SECRET_ACCESS_KEY') }}"
+      DESTINATION__FILESYSTEM__CREDENTIALS__REGION_NAME: ap-south-1
       MVC_APP_TOKEN: "{{ secret('MVC_APP_TOKEN') }}"
     script: |
       import os
@@ -151,6 +153,25 @@ tasks:
       except PipelineStepFailed as step_failed:
         print(step_failed.step, step_failed.step_info)
         raise
+
+  - id: dbt_build
+    type: io.kestra.plugin.dbt.cli.DbtCLI
+    containerImage: ghcr.io/kestra-io/dbt-snowflake:latest
+    taskRunner:
+      type: io.kestra.plugin.scripts.runner.docker.Docker
+      volumes:
+        - "{{ vars.DBT_LOCAL_PATH }}:/dbt_src:ro"
+    env:
+      AWS_ACCESS_KEY_ID: "{{ secret('AWS_ACCESS_KEY_ID') }}"
+      AWS_SECRET_ACCESS_KEY: "{{ secret('AWS_SECRET_ACCESS_KEY') }}"
+      AWS_DEFAULT_REGION: "ap-south-1"
+      S3_BUCKET_NAME: "{{ secret('S3_BUCKET_NAME') }}"
+    beforeCommands:
+      # Copies your dbt files into the container's fast local temp directory
+      - cp -r /dbt_src/. .
+    commands:
+      - dbt deps
+      - dbt build
 
 triggers:
   - id: schedule

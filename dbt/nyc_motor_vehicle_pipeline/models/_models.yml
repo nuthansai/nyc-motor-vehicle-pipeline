@@ -120,13 +120,13 @@ models:
           - unique
       - name: month
         description: "Numeric month of the year (1–12)."
-        data_type: decimal
+        data_type: bigint
       - name: hour_of_day
         description: "Hour of the day in 24-hour format (0–23)."
-        data_type: decimal
+        data_type: bigint
       - name: day_of_week
         description: "Numeric day of the week extracted from hourly_time_nyc."
-        data_type: decimal
+        data_type: bigint
       - name: is_weekend
         description: "Boolean flag indicating whether the date falls on Saturday or Sunday."
         data_type: boolean
@@ -164,15 +164,18 @@ models:
       - name: hourly_snowfall_cm
         description: "Hourly snowfall depth in centimeters."
         data_type: double precision
-      - name: hourly_rain_mm
-        description: "Hourly liquid rainfall in millimeters."
+      - name: hourly_dew_point_2m_c
+        description: "Hourly dew_pont in Celsius."
+        data_type: double precision
+      - name: hourly_snow_depth_m
+        description: "Hourly snow_depth in meters."
         data_type: double precision
       - name: hourly_wind_gusts_10m_kmh
         description: "Maximum hourly wind gusts at 10 meters height in kilometers per hour."
         data_type: double precision
       - name: hourly_weather_code
         description: "WMO weather interpretation code integer."
-        data_type: integer
+        data_type: bigint
       - name: weather_description
         description: "Detailed WMO weather description mapped from hourly_weather_code."
         data_type: text
@@ -287,25 +290,25 @@ models:
         data_type: boolean
       - name: number_of_cyclist_injured
         description: "Count of cyclists injured in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_cyclist_killed
         description: "Count of cyclists killed in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_motorist_injured
         description: "Count of motorists injured in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_motorist_killed
         description: "Count of motorists killed in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_pedestrians_injured
         description: "Count of pedestrians injured in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_pedestrians_killed
         description: "Count of pedestrians killed in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_persons_injured
         description: "Total count of persons injured in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint
       - name: number_of_persons_killed
         description: "Total count of persons killed in the collision (0 on quiet hours)."
-        data_type: integer
+        data_type: bigint

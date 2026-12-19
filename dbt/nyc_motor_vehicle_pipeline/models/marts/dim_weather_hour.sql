@@ -10,7 +10,8 @@ SELECT
     hourly_temperature_2m_c,
     hourly_precipitation_mm, 
     hourly_snowfall_cm, 
-    hourly_rain_mm,
+    hourly_snow_depth_m,
+    hourly_dew_point_2m_c,
     hourly_wind_gusts_10m_kmh,
     hourly_weather_code,
     weather_description,
@@ -50,4 +51,4 @@ SELECT
 
 
 FROM dim_weather_hour
-WHERE hourly_time_nyc >= '2025-10-01 00:00:00'
+WHERE hourly_time_nyc >= TIMESTAMP '2025-09-01 00:00:00'

@@ -1,6 +1,6 @@
 SELECT DISTINCT
     {{ dbt_utils.generate_surrogate_key(["collision_id"]) }} AS crash_sk,
-    collision_id                                           AS collision_id,
+    collision_id                                             AS collision_id,
     contributing_factor_vehicle_1,
     contributing_factor_vehicle_2,
     crash_timestamp,
@@ -12,4 +12,4 @@ SELECT DISTINCT
     longitude,
     zip_code
 FROM {{ ref("int_crashes_weather_joined") }}
-WHERE hourly_time_nyc >= '2025-10-01 00:00:00'
+WHERE hourly_time_nyc >= TIMESTAMP '2025-09-01 00:00:00'

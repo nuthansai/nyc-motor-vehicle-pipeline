@@ -3,6 +3,7 @@ volumes:
     driver: local
   kestra-server-data:
     driver: local
+  kestra_plugins: 
 
 services:
   pg_kestra:
@@ -28,10 +29,12 @@ services:
       - kestra-server-data:/app/storage
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/kestra-wd:/tmp/kestra-wd
+      - kestra_plugins:/app/plugins
     environment:
       KESTRA_SERVER_BASIC_AUTH_ENABLED: "true"
       KESTRA_SERVER_BASIC_AUTH_USERNAME: ${KESTRA_USER}
       KESTRA_SERVER_BASIC_AUTH_PASSWORD: ${KESTRA_PASSWORD}
+      KESTRA_PLUGINS_AUTO_INSTALL_ENABLED: "true"
       KESTRA_CONFIGURATION: |
         datasources:
           postgres:

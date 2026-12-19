@@ -13,7 +13,7 @@ WITH fct_crashes_weather AS (
         number_of_persons_injured,
         number_of_persons_killed
     FROM {{ ref("int_crashes_weather_joined") }}
-    WHERE hourly_time_nyc >= '2025-10-01 00:00:00'
+    WHERE hourly_time_nyc >= TIMESTAMP '2025-09-01 00:00:00'
 )
 
 SELECT

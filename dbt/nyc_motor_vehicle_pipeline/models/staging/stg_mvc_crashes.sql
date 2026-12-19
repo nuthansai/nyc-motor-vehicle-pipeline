@@ -12,7 +12,7 @@ SELECT
         TRIM(
             REGEXP_REPLACE(
                 COALESCE(contributing_factor_vehicle_1, 'UNKNOWN')
-                , '\s+', ' ', 'g')
+                , '\s+', ' ')
             )
         )                                                               AS contributing_factor_vehicle_1,
 
@@ -20,7 +20,7 @@ SELECT
         TRIM(
             REGEXP_REPLACE(
                 COALESCE(contributing_factor_vehicle_2, 'UNKNOWN')
-                , '\s+', ' ', 'g')
+                , '\s+', ' ')
             )
         )                                                               AS contributing_factor_vehicle_2,
 
@@ -48,7 +48,7 @@ SELECT
         TRIM(
             REGEXP_REPLACE(
                 COALESCE(vehicle_type_code_1, 'UNKNOWN')
-            , '\s+', ' ', 'g')
+            , '\s+', ' ')
             )
         )                                                               AS vehicle_type_code_1,
 
@@ -56,7 +56,7 @@ SELECT
         TRIM(
             REGEXP_REPLACE(
                 COALESCE(vehicle_type_code_2, 'UNKNOWN')
-                , '\s+', ' ', 'g')
+                , '\s+', ' ')
             )
         )                                                               AS vehicle_type_code_2,
 

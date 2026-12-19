@@ -14,6 +14,6 @@ SELECT
         WHEN EXTRACT(DOW FROM hourly_time_nyc) IN (0, 6) THEN TRUE
         ELSE FALSE
     END AS is_weekend,
-    TO_CHAR(hourly_time_nyc, 'FMMonth') AS month_name
+    DATE_FORMAT(hourly_time_nyc, 'FMMonth') AS month_name
 FROM dim_timestamp
-WHERE hourly_time_nyc >= '2025-10-01 00:00:00'
+WHERE hourly_time_nyc >= TIMESTAMP '2025-09-01 00:00:00'
