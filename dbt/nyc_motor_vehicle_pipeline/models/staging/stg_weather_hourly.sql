@@ -1,5 +1,10 @@
 WITH stg_weather_hourly AS (
-    SELECT *
+    SELECT 
+        *,
+        ROW_NUMBER() OVER (
+            PARTITION BY borough, hourly_time
+            ORDER BY ingested_at DESC
+        )                                       AS rn
     FROM {{ source('raw', 'weather') }}
 )
 
@@ -15,3 +20,4 @@ SELECT
     hourly_weather_code,
     ingested_at
 FROM stg_weather_hourly
+WHERE rn = 1

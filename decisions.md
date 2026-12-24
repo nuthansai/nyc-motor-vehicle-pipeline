@@ -186,5 +186,28 @@ One entry per decision. Add the reason where one is marked `_add_`.
 
 ## 2026-12-16: Monthly Kestra orchestration using `trigger.date` with `execution.startDate` fallback
 
-- **Decision:** Orchestrate monthly ingestion in Kestra (`io.kestra.plugin.dlt.Run` on `ghcr.io/kestra-io/dlt:latest` with `dlt[s3]` and `pyarrow`) scheduled on the 1st of each month (`0 0 1 * *`), deriving window boundaries from `(trigger.date ?? execution.startDate)` with an exclusive upper bound for Socrata (`<`) and an inclusive upper bound (`-1 DAYS`) for Open-Meteo.
+- **Decision:** Orchestrate monthly ingestion in Kestra (`io.kestra.plugin.dlt.Run` on `ghcr.io/kestra-io/dlt:latest` with `dlt[s3]` and `pyarrow`) scheduled on the 1st of each month (`0 0 1 * *`), deriving window boundaries from `(trigger.date)` with an exclusive upper bound for Socrata (`<=`) and an inclusive upper bound (`-1 DAYS`) for Open-Meteo.
 - **Why:** Supports both automated monthly runs and Kestra UI backfills without manual date inputs, while preventing boundary overlap on Open-Meteo's inclusive `end_date` parameter.
+
+## 2026-12-18: ### dbt runs inside Kestra
+
+- **Decision:** dbt runs as the second task of the Kestra flow, right after the dlt load. It uses the Docker task runner (`dbt-athena` image) with the dbt project bind-mounted read-only. This replaces the earlier plan to run dbt locally.
+
+- **Why:** The flow is scheduled monthly (and backfilled). Putting dbt in the same flow means each month's load is transformed automatically, with no manual `dbt build` after each run. The whole pipeline (extract, load, transform) is orchestrated in one place.
+
+- **Trade-off:** Re-running the whole flow appends the month to S3 a second time (dlt uses `append`). To re-run only the transformation, use Replay from the dbt task.
+
+
+### 2026-12-18: AWS region: ap-south-1 (Mumbai)
+
+**Decision:** All AWS resources (S3 bucket, Athena workgroup, Glue database and tables) are created in `ap-south-1`.
+
+**Why:** QuickSight is not available in the Hyderabad region (`ap-south-2`). Mumbai is the nearest region that has it, and keeping everything in one region keeps the QuickSight dashboards in the same region as the Athena data they query.
+
+**Note:** The region has to be set explicitly in two places. dlt needs `DESTINATION__FILESYSTEM__CREDENTIALS__REGION_NAME`, and the dbt task needs `AWS_DEFAULT_REGION`. Without the dlt setting, the S3 call fails with `AccessDenied`.
+
+## 2026-12-24: One main analysis per dashboard question; dashboards exported as PDF
+
+**Decision:** Each of the 8 dashboard questions has one main QuickSight analysis, instead of building 15 to 20 visuals. The dashboards are exported as PDF and committed to the repo (`dashboard/`). The QuickSight account and all AWS resources are destroyed after the export.
+
+**Why:** One visual per question keeps the dashboard focused and readable. QuickSight dashboards can't be committed to GitHub, and the 30-day trial would turn into a paid subscription, so the PDF is the permanent record.

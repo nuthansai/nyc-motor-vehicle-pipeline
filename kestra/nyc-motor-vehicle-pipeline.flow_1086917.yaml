@@ -10,7 +10,7 @@ variables:
   open_meteo_base_api_url: https://archive-api.open-meteo.com/v1/archive
   start_date: "{{ trigger.date | date('yyyy-MM-dd') }}"
   end_date: "{{ trigger.date | dateAdd(1, 'MONTHS') | dateAdd(-1, 'DAYS') | date('yyyy-MM-dd') }}"
-  DBT_LOACAL_PATH: "{{ secret('DBT_LOACAL_PATH') }}"
+  DBT_LOCAL_PATH: "{{ secret('DBT_LOCAL_PATH') }}"
 
 tasks:
   - id: dlt_load
@@ -64,7 +64,7 @@ tasks:
 
       columns_mvc = (
           {c: {"data_type": "bigint"} for c in int_cols_mvc}
-          | {c: {"data_type": "double"} for c in double_cols_mvc}}
+          | {c: {"data_type": "double"} for c in double_cols_mvc}
       )
 
       MVC_APP_TOKEN = os.environ['MVC_APP_TOKEN']
@@ -156,7 +156,7 @@ tasks:
 
   - id: dbt_build
     type: io.kestra.plugin.dbt.cli.DbtCLI
-    containerImage: ghcr.io/kestra-io/dbt-snowflake:latest
+    containerImage: ghcr.io/kestra-io/dbt-athena:latest
     taskRunner:
       type: io.kestra.plugin.scripts.runner.docker.Docker
       volumes:

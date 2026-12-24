@@ -1,5 +1,10 @@
 WITH stg_mvc_crashes AS (
-    SELECT *
+    SELECT 
+        *,
+        ROW_NUMBER() OVER (
+            PARTITION BY collision_id
+            ORDER BY ingested_at DESC
+        )                                                               AS rn
     FROM {{ source('raw', 'mvc') }}
 )
 
@@ -62,3 +67,4 @@ SELECT
 
     COALESCE(zip_code, 'UNKNOWN')                                       AS zip_code
 FROM stg_mvc_crashes
+WHERE rn = 1

@@ -48,7 +48,9 @@ nyc-motor-vehicle-pipeline/
 ├── pyproject.toml                        # Python project dependencies (uv)
 ├── uv.lock                               # Locked dependency versions
 ├── decisions.md                          # Architecture & modeling decision log
-├── dashboard-questions.txt               # Target analytical & BI questions
+├── dashboard/
+|   ├── dashboard-questions.txt           # Target analytical & BI questions
+|   └── NYC Collisions Dashboard.pdf              
 ├── terraform/                            # AWS IaC (S3, IAM, Athena workgroup, Glue tables)
 │   ├── main.tf
 │   ├── variables.tf
@@ -85,10 +87,12 @@ nyc-motor-vehicle-pipeline/
    terraform init
    terraform apply
    ```
-   This creates the S3 bucket, IAM roles/policies, Athena workgroup (`nyc-athena-workgroup`), and Glue Catalog tables (`nyc_traffic_data.mvc`, `nyc_traffic_data.weather`).
+   This creates the S3 bucket, IAM roles/policies, Athena workgroup (`nyc-athena-workgroup`), and Glue Catalog tables (`nyc_motor_vehicle_pipeline_db.nyc_traffic_data.mvc`, `nyc_motor_vehicle_pipeline_db.nyc_traffic_data.weather`).
 
 2. **Start Kestra & Configure Secrets:**
-   - Create `.env` (`KESTRA_USER`, `KESTRA_PASSWORD`) and `.env_encoded` (base64-encoded `SECRET_MVC_APP_TOKEN`, `SECRET_AWS_ACCESS_KEY_ID`, `SECRET_AWS_SECRET_ACCESS_KEY`, `SECRET_S3_BUCKET_URL`).
+   - Create `.env` (`KESTRA_USER`, `KESTRA_PASSWORD`) and `.env_encoded` (base64-encoded `SECRET_MVC_APP_TOKEN`, `SECRET_AWS_ACCESS_KEY_ID`, `SECRET_AWS_SECRET_ACCESS_KEY`, `SECRET_S3_BUCKET_URL`, `DBT_LOCAL_PATH`, `S3_BUCKET_NAME`).
+   - Region: set `ap-south-1` in the flow's `env` for both the dlt and dbt tasks
+   - Kestra config: `volume-enabled: true` under `kestra.plugins.configurations` in `docker-compose.yml`
    - Start Kestra via `docker compose up -d` and open `http://localhost:8080`.
    - Run or backfill the monthly `dlt_load` flow (`nyc-motor-vehicle-pipeline`) to ingest Parquet files into `s3://<bucket>/raw/nyc_traffic_data/`.
 
@@ -122,7 +126,24 @@ nyc-motor-vehicle-pipeline/
 
 ---
 
-## Data Quality, Analytics & Roadmap
+## Dashboard
+
+The Amazon QuickSight dashboard answers the 8 questions in [`dashboard-questions.txt`](dashboard-questions.txt), with one main analysis per question, built on `mart` data queried through Athena. The AWS resources, including the QuickSight account, were destroyed after the export, so the dashboards are saved as a PDF: [`dashboard/NYC Collisions Dashboard.pdf`](dashboard/NYC%20Collisions%20Dashboard.pdf).
+
+| # | Question | Visual |
+|---|----------|--------|
+| 1 | Crash rate by weather condition and hour of day | Heatmap |
+| 2 | Crash rate by precipitation intensity | Bar chart |
+| 3 | Weather transitions (rain onset vs sustained rain) | Bar chart |
+| 4 | Temperature near freezing, with precipitation | Heatmap |
+| 5 | Contributing factors by weather condition | 100% stacked bar |
+| 6 | Severity: injury or fatal crash rate by weather | Bar chart |
+| 7 | Who gets hurt: pedestrians, cyclists, motorists | 100% stacked bar |
+| 8 | Crash rate by borough and weather condition | Clustered bar |
+
+Crash rate is crashes per weather hour. Each PDF page has a short explanation of what the chart shows and what it found.
+
+## Data Quality and Analytics 
 
 - **Testing:** Enforces `unique`, `not_null`, `accepted_values` (NYC boroughs), composite uniqueness checks (`dbt_utils.unique_combination_of_columns`), and `relationships` tests (`warn` severity) between the fact and dimension tables via `dbt test`.
 - **Analytical Scope:** Supports dashboards analyzing crash rates by weather condition and hour of day, precipitation intensity bands, weather transitions, near-freezing (`0°C`) risk, contributing factors, severity, victim breakdown, and borough-level differences.
@@ -132,7 +153,7 @@ nyc-motor-vehicle-pipeline/
   - [x] Phase 1 `dbt` staging, intermediate, and mart models, seeds, contracts, and tests
   - [x] Phase 2 Terraform infrastructure (S3, IAM, Athena workgroup, Glue Catalog tables)
   - [x] Phase 2 Kestra + `dlt[s3]` monthly ingestion & backfills to S3 Parquet (`raw`)
-  - [ ] Fix `crash_time` (`text`) + Socrata pagination in Kestra `dlt` flow and re-run `mvc` backfill
-  - [ ] Migrate `dbt` models (`stg` → `int` → `mart`) to `dbt-athena` and orchestrate in Kestra
-  - [ ] Build analytical dashboards in Amazon QuickSight
+  - [x] Fix `crash_time` (`text`) + Socrata pagination in Kestra `dlt` flow and re-run `mvc` backfill
+  - [x] Migrate `dbt` models (`stg` → `int` → `mart`) to `dbt-athena` and orchestrate in Kestra
+  - [x] Build analytical dashboards in Amazon QuickSight
 - **Data Sources:** [NYC Open Data – Motor Vehicle Collisions (`h9gi-nx95`)](https://cityofnewyork.us) and [Open-Meteo Historical Weather API](https://open-meteo.com).

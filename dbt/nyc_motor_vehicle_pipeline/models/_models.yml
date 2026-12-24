@@ -26,6 +26,11 @@ models:
 
   - name: stg_weather_hourly
     description: "Cleaned Open-Meteo hourly historical weather observations across all 5 NYC boroughs with measurement units embedded in column names and naive UTC timestamps."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - hourly_time_utc
+            - borough
     columns:
       - name: borough
         description: "Uppercase NYC borough name corresponding to the queried weather grid coordinate."
