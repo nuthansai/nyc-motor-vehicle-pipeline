@@ -2,7 +2,7 @@
 
 An end-to-end data engineering pipeline that ingests NYC Motor Vehicle Collisions (NYC Open Data / Socrata) and Open-Meteo historical hourly weather data into a 4-layer data warehouse (`raw` → `stg` → `int` → `mart`) to analyze how weather conditions, precipitation intensity, weather transitions, and near-freezing temperatures affect crash risk, severity, and contributing factors across all five NYC boroughs.
 
-**Status:** Phase 1 (local PostgreSQL prototype) is complete, and Phase 2 cloud infrastructure & ingestion (Terraform, Kestra, `dlt`, AWS S3, AWS Glue, Amazon Athena) are live with backfilled raw data in S3. Next: migrating `dbt` transformations (`stg` → `int` → `mart`) to Athena and building Amazon QuickSight dashboards.
+**Status:** Complete. Phase 1 (local PostgreSQL prototype) and Phase 2 (AWS pipeline with Terraform, Kestra, `dlt`, S3, Glue, Athena, `dbt` and QuickSight) are built. The dashboards are exported as a [PDF](dashboard/NYC%20Collisions%20Dashboard.pdf); the AWS resources have since been destroyed.
 
 ## Contents
 
@@ -128,7 +128,7 @@ nyc-motor-vehicle-pipeline/
 
 ## Dashboard
 
-The Amazon QuickSight dashboard answers the 8 questions in [`dashboard-questions.txt`](dashboard-questions.txt), with one main analysis per question, built on `mart` data queried through Athena. The AWS resources, including the QuickSight account, were destroyed after the export, so the dashboards are saved as a PDF: [`dashboard/NYC Collisions Dashboard.pdf`](dashboard/NYC%20Collisions%20Dashboard.pdf).
+The Amazon QuickSight dashboard answers the 8 questions in [`dashboard-questions.txt`](dashboard/dashboard-questions.txt), with one main analysis per question, built on `mart` data queried through Athena. The AWS resources, including the QuickSight account, were destroyed after the export, so the dashboards are saved as a PDF: [`dashboard/NYC Collisions Dashboard.pdf`](dashboard/NYC Collisions Dashboard.pdf).
 
 | # | Question | Visual |
 |---|----------|--------|
